@@ -10,6 +10,7 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   vfxEnabled: false,
   soundOn: true,
   pieceSet: 'classic',
+  aiDifficulty: 'medium',
   wins: 0,
   losses: 0,
   draws: 0,
@@ -36,6 +37,10 @@ export function loadProfile(): PlayerProfile {
       vfxEnabled: typeof parsed.vfxEnabled === 'boolean' ? parsed.vfxEnabled : DEFAULT_PROFILE.vfxEnabled,
       soundOn: typeof parsed.soundOn === 'boolean' ? parsed.soundOn : DEFAULT_PROFILE.soundOn,
       pieceSet: parsed.pieceSet === 'classic' || parsed.pieceSet === 'custom' ? parsed.pieceSet : DEFAULT_PROFILE.pieceSet,
+      aiDifficulty:
+        parsed.aiDifficulty === 'easy' || parsed.aiDifficulty === 'medium' || parsed.aiDifficulty === 'hard'
+          ? parsed.aiDifficulty
+          : DEFAULT_PROFILE.aiDifficulty,
       wins: Number.isFinite(parsed.wins) ? Number(parsed.wins) : 0,
       losses: Number.isFinite(parsed.losses) ? Number(parsed.losses) : 0,
       draws: Number.isFinite(parsed.draws) ? Number(parsed.draws) : 0,

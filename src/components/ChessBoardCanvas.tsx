@@ -42,6 +42,7 @@ interface ChessBoardCanvasProps {
   emotes: FloatingEmote[];
   toastMsg: string | null;
   pendingPromo: Move | null;
+  hintMove?: Move | null;
   showGameOver: boolean;
   playAgainLabel?: string;
   onExecuteMove: (move: Move) => void;
@@ -67,6 +68,7 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
   emotes,
   toastMsg,
   pendingPromo,
+  hintMove = null,
   showGameOver,
   playAgainLabel = 'Chơi ván mới',
   onExecuteMove,
@@ -348,13 +350,52 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
       drawToken(draggingRef.current.x, draggingRef.current.y, sq * 1.02, draggingRef.current.piece);
     }
 
+    // 6b. Hint arrow overlay
+    if (hintMove) {
+      const fromPt = boardToScreen(hintMove.fromR, hintMove.fromC, sq);
+      const toPt = boardToScreen(hintMove.toR, hintMove.toC, sq);
+      const x1 = fromPt.x + sq / 2;
+      const y1 = fromPt.y + sq / 2;
+      const x2 = toPt.x + sq / 2;
+      const y2 = toPt.y + sq / 2;
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const headLen = sq * 0.28;
+      const endX = x2 - Math.cos(angle) * (sq * 0.16);
+      const endY = y2 - Math.sin(angle) * (sq * 0.16);
+
+      ctx.save();
+      // Subtle ring on source & destination
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
+      ctx.lineWidth = Math.max(3, sq * 0.06);
+      ctx.strokeRect(fromPt.x + 3, fromPt.y + 3, sq - 6, sq - 6);
+
+      // Arrow shaft
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.82)';
+      ctx.lineWidth = Math.max(6, sq * 0.14);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(endX - Math.cos(angle) * (headLen * 0.45), endY - Math.sin(angle) * (headLen * 0.45));
+      ctx.stroke();
+
+      // Arrow head
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(endX, endY);
+      ctx.lineTo(endX - headLen * Math.cos(angle - Math.PI / 6), endY - headLen * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(endX - headLen * Math.cos(angle + Math.PI / 6), endY - headLen * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 7. VFX
     if (vfxEnabled || state.gameOver) {
       vfxEngine.render(ctx, now, size);
     }
 
     ctx.restore();
-  }, [state, variant, boardTheme, flippedView, vfxEnabled, showPseudoHints, selected, legalMoves, sprites, vfxEngine, animRef, boardToScreen]);
+  }, [state, variant, boardTheme, flippedView, vfxEnabled, showPseudoHints, selected, legalMoves, hintMove, sprites, vfxEngine, animRef, boardToScreen]);
 
   const startLoop = useCallback(() => {
     if (rafRef.current !== null) return;

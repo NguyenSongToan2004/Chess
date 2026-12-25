@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Color, HeadToHeadStats, MatchRecord, OnlineRole } from '../types/chess';
 
 export type RematchState = 'idle' | 'sent' | 'received';
+export type DrawOfferState = 'idle' | 'sent' | 'received';
 
 interface OnlinePanelProps {
   connected: boolean;
@@ -12,6 +13,8 @@ interface OnlinePanelProps {
   hintMsg: string;
   initialRoomCode?: string;
   gameOver: boolean;
+  canOfferDraw: boolean;
+  drawState: DrawOfferState;
   myName: string;
   opponentName: string;
   headToHead: HeadToHeadStats;
@@ -19,6 +22,9 @@ interface OnlinePanelProps {
   rematchState: RematchState;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
+  onOfferDraw: () => void;
+  onAcceptDraw: () => void;
+  onDeclineDraw: () => void;
   onOfferRematch: () => void;
   onAcceptRematch: () => void;
   onDisconnect: () => void;
@@ -47,6 +53,8 @@ export const OnlinePanel: React.FC<OnlinePanelProps> = ({
   hintMsg,
   initialRoomCode = '',
   gameOver,
+  canOfferDraw,
+  drawState,
   myName,
   opponentName,
   headToHead,
@@ -54,6 +62,9 @@ export const OnlinePanel: React.FC<OnlinePanelProps> = ({
   rematchState,
   onCreateRoom,
   onJoinRoom,
+  onOfferDraw,
+  onAcceptDraw,
+  onDeclineDraw,
   onOfferRematch,
   onAcceptRematch,
   onDisconnect,
@@ -207,14 +218,54 @@ export const OnlinePanel: React.FC<OnlinePanelProps> = ({
           </div>
 
           {!gameOver && (
-            <div
-              className={`text-center py-1 px-2 rounded-lg text-[11px] font-semibold border ${
-                isMyTurn
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                  : 'bg-stone-900/80 border-stone-700/80 text-stone-400'
-              }`}
-            >
-              {isMyTurn ? 'Tới lượt bạn đi' : 'Đang chờ đối thủ đi...'}
+            <div className="space-y-1.5">
+              <div
+                className={`text-center py-1 px-2 rounded-lg text-[11px] font-semibold border ${
+                  isMyTurn
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : 'bg-stone-900/80 border-stone-700/80 text-stone-400'
+                }`}
+              >
+                {isMyTurn ? 'Tới lượt bạn đi' : 'Đang chờ đối thủ đi...'}
+              </div>
+
+              {drawState === 'received' ? (
+                <div className="rounded-lg bg-amber-500/15 border border-amber-400/40 p-2 space-y-1.5">
+                  <div className="text-[11px] text-amber-200 font-semibold text-center">
+                    Đối thủ đề nghị hòa cờ
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onAcceptDraw}
+                      className="py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-semibold text-[11px] transition"
+                    >
+                      Đồng ý hòa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDeclineDraw}
+                      className="py-1 rounded-md bg-stone-800 hover:bg-stone-700 text-stone-200 border border-stone-600 text-[11px] transition"
+                    >
+                      Từ chối
+                    </button>
+                  </div>
+                </div>
+              ) : drawState === 'sent' ? (
+                <div className="text-center py-1 rounded-lg bg-stone-900/90 border border-stone-700 text-stone-400 text-[11px]">
+                  Đã gửi lời mời hòa cờ...
+                </div>
+              ) : (
+                canOfferDraw && (
+                  <button
+                    type="button"
+                    onClick={onOfferDraw}
+                    className="w-full py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-700 text-[11px] font-medium transition"
+                  >
+                    Xin hòa (½)
+                  </button>
+                )
+              )}
             </div>
           )}
 

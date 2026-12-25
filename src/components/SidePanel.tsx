@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BoardTheme, Color, GameMode, GameState, GameVariant, HeadToHeadStats, MatchRecord, OnlineRole, PieceSet, PieceType } from '../types/chess';
+import { AIDifficulty, BoardTheme, Color, GameMode, GameState, GameVariant, HeadToHeadStats, MatchRecord, OnlineRole, PieceSet, PieceType } from '../types/chess';
 import { BOARD_THEMES, PIECE_UNICODE, TIME_CONTROLS } from '../engine/constants';
 import { isInCheck } from '../engine/rules';
-import { OnlinePanel, RematchState } from './OnlinePanel';
+import { DrawOfferState, OnlinePanel, RematchState } from './OnlinePanel';
 
 interface SidePanelProps {
   state: GameState;
@@ -11,6 +11,7 @@ interface SidePanelProps {
   boardTheme: BoardTheme;
   pieceSet: PieceSet;
   playerSide: Color;
+  aiDifficulty: AIDifficulty;
   timeControl: string;
   vfxEnabled: boolean;
   hideCaptured: boolean;
@@ -26,6 +27,7 @@ interface SidePanelProps {
   opponentName: string;
   headToHead: HeadToHeadStats;
   vsMatches: MatchRecord[];
+  drawState: DrawOfferState;
   rematchState: RematchState;
   replayPly: number | null;
   onReplayPlyChange: (ply: number | null) => void;
@@ -34,11 +36,15 @@ interface SidePanelProps {
   onBoardThemeChange: (t: BoardTheme) => void;
   onPieceSetChange: (ps: PieceSet) => void;
   onPlayerSideChange: (c: Color) => void;
+  onAiDifficultyChange: (d: AIDifficulty) => void;
   onTimeControlChange: (tc: string) => void;
   onToggleHideCaptured: (v: boolean) => void;
   onToggleShowHints: (v: boolean) => void;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
+  onOfferDraw: () => void;
+  onAcceptDraw: () => void;
+  onDeclineDraw: () => void;
   onOfferRematch: () => void;
   onAcceptRematch: () => void;
   onDisconnectOnline: () => void;
@@ -76,6 +82,12 @@ const VARIANT_OPTIONS: { value: GameVariant; label: string }[] = [
   { value: 'blind_mystery', label: 'Mù Màu' },
 ];
 
+const AI_DIFFICULTY_OPTIONS: { value: AIDifficulty; label: string }[] = [
+  { value: 'easy', label: 'Dễ' },
+  { value: 'medium', label: 'Vừa' },
+  { value: 'hard', label: 'Khó' },
+];
+
 const THEME_KEYS: BoardTheme[] = ['wood', 'emerald', 'slate'];
 
 export const SidePanel: React.FC<SidePanelProps> = ({
@@ -85,6 +97,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   boardTheme,
   pieceSet,
   playerSide,
+  aiDifficulty,
   timeControl,
   hideCaptured,
   showPseudoHints,
@@ -99,6 +112,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   opponentName,
   headToHead,
   vsMatches,
+  drawState,
   rematchState,
   replayPly,
   onReplayPlyChange,
@@ -107,11 +121,15 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   onBoardThemeChange,
   onPieceSetChange,
   onPlayerSideChange,
+  onAiDifficultyChange,
   onTimeControlChange,
   onToggleHideCaptured,
   onToggleShowHints,
   onCreateRoom,
   onJoinRoom,
+  onOfferDraw,
+  onAcceptDraw,
+  onDeclineDraw,
   onOfferRematch,
   onAcceptRematch,
   onDisconnectOnline,
@@ -214,6 +232,8 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             initialRoomCode={initialRoomCode}
             hintMsg={onlineHint}
             gameOver={state.gameOver}
+            canOfferDraw={state.moveLog.length > 0}
+            drawState={drawState}
             myName={myName}
             opponentName={opponentName}
             headToHead={headToHead}
@@ -221,6 +241,9 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             rematchState={rematchState}
             onCreateRoom={onCreateRoom}
             onJoinRoom={onJoinRoom}
+            onOfferDraw={onOfferDraw}
+            onAcceptDraw={onAcceptDraw}
+            onDeclineDraw={onDeclineDraw}
             onOfferRematch={onOfferRematch}
             onAcceptRematch={onAcceptRematch}
             onDisconnect={onDisconnectOnline}
@@ -244,6 +267,28 @@ export const SidePanel: React.FC<SidePanelProps> = ({
               ))}
             </select>
           </div>
+
+          {mode === 'ai' && (
+            <div className="shrink-0">
+              <label className="block text-[11px] text-stone-400 mb-1">Độ khó AI</label>
+              <div className="grid grid-cols-3 gap-0.5 p-0.5 h-[30px] rounded-lg bg-stone-900 border border-stone-700">
+                {AI_DIFFICULTY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onAiDifficultyChange(opt.value)}
+                    className={`px-2 rounded-md text-[11px] font-semibold transition ${
+                      aiDifficulty === opt.value
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'text-stone-400 hover:text-stone-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {mode === 'ai' && (
             <div className="w-[104px] shrink-0">

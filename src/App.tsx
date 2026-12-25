@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AIDifficulty,
   BoardTheme,
   Color,
   FloatingEmote,
@@ -44,7 +45,7 @@ import { ChessBoardCanvas, MoveAnim } from './components/ChessBoardCanvas';
 import { PlayerBar } from './components/PlayerBar';
 import { EmoteBar } from './components/EmoteBar';
 import { SidePanel } from './components/SidePanel';
-import { RematchState } from './components/OnlinePanel';
+import { DrawOfferState, RematchState } from './components/OnlinePanel';
 import { RulesModal } from './components/RulesModal';
 import { ProfileModal } from './components/ProfileModal';
 import { BoardSyncSkeleton, FullPageSkeleton } from './components/AppSkeleton';
@@ -122,6 +123,8 @@ export default function App() {
     return profile.soundOn;
   });
   const [pieceSet, setPieceSet] = useState<PieceSet>(() => profile.pieceSet);
+  const [aiDifficulty, setAiDifficulty] = useState<AIDifficulty>(() => profile.aiDifficulty);
+  const [hintMove, setHintMove] = useState<Move | null>(null);
   const [hideCaptured, setHideCaptured] = useState<boolean>(true);
   const [showPseudoHints, setShowPseudoHints] = useState<boolean>(true);
   const [rulesOpen, setRulesOpen] = useState<boolean>(false);
@@ -147,6 +150,7 @@ export default function App() {
   // Online state
   const [onlineRole, setOnlineRole] = useState<OnlineRole>(() => (savedHostSession ? 'host' : null));
   const [hostOnlineColor, setHostOnlineColor] = useState<Color>(() => savedHostSession?.hostColor ?? 'w');
+  const [drawState, setDrawState] = useState<DrawOfferState>('idle');
   const [rematchState, setRematchState] = useState<RematchState>('idle');
   const [onlineConnected, setOnlineConnected] = useState<boolean>(false);
   const [roomCode, setRoomCode] = useState<string>(() => savedHostSession?.roomCode ?? '');
@@ -174,6 +178,8 @@ export default function App() {
   modeRef.current = mode;
   const playerSideRef = useRef(playerSide);
   playerSideRef.current = playerSide;
+  const aiDifficultyRef = useRef(aiDifficulty);
+  aiDifficultyRef.current = aiDifficulty;
   const timeControlRef = useRef(timeControl);
   timeControlRef.current = timeControl;
   const flippedRef = useRef(flippedView);
@@ -322,6 +328,8 @@ export default function App() {
 
       stateRef.current = nextState;
       setState(nextState);
+      setHintMove(null);
+      setDrawState('idle');
 
       animRef.current = {
         fromR: move.fromR,
@@ -428,7 +436,9 @@ export default function App() {
       setAiThinking(false);
       setPendingPromo(null);
       setShowGameOver(false);
+      setDrawState('idle');
       setRematchState('idle');
+      setHintMove(null);
       setConfirmResign(false);
       animRef.current = null;
       vfxEngine.clear();
@@ -472,7 +482,7 @@ export default function App() {
     }
     setAiThinking(true);
     aiTimerRef.current = window.setTimeout(() => {
-      const mv = pickAIMove(stateRef.current, variantRef.current);
+      const mv = pickAIMove(stateRef.current, variantRef.current, aiDifficultyRef.current);
       setAiThinking(false);
       if (mv) commitMove(mv, 'Q');
     }, 420);
@@ -518,6 +528,26 @@ export default function App() {
     }, 100);
     return () => window.clearInterval(id);
   }, [state.clockRunning, state.gameOver, state.turn]);
+
+  const applyAgreedDraw = useCallback(() => {
+    soundEngine.play('royal');
+    setPendingPromo(null);
+    setAiThinking(false);
+    setConfirmResign(false);
+    setDrawState('idle');
+    setHintMove(null);
+    setShowGameOver(true);
+    setState((prev) => {
+      if (prev.gameOver) return prev;
+      return {
+        ...prev,
+        clockRunning: false,
+        gameOver: true,
+        winner: 'draw',
+        resultText: 'Hai bên đã đồng ý hòa cờ!',
+      };
+    });
+  }, []);
 
   const applyResign = useCallback((resigningSide: Color) => {
     const winner: Color = resigningSide === 'w' ? 'b' : 'w';
@@ -656,6 +686,15 @@ export default function App() {
             setOpponentProfile({ name: msg.name, avatar: msg.avatar });
           } else if (msg.type === 'resign') {
             applyResign(msg.side);
+          } else if (msg.type === 'draw_offer') {
+            setDrawState('received');
+            showToast('Đối thủ đề nghị hòa cờ');
+            soundEngine.play('emote');
+          } else if (msg.type === 'draw_accept') {
+            applyAgreedDraw();
+          } else if (msg.type === 'draw_decline') {
+            setDrawState('idle');
+            showToast('Đối thủ từ chối đề nghị hòa');
           } else if (msg.type === 'rematch_offer') {
             setRematchState('received');
             showToast('Đối thủ mời tái đấu (đổi bên)');
@@ -673,7 +712,7 @@ export default function App() {
       });
     }
     return peerRef.current;
-  }, [applyResign, clearSyncingBoard, commitMove, launchEmote, showToast, startNewGame]);
+  }, [applyAgreedDraw, applyResign, clearSyncingBoard, commitMove, launchEmote, showToast, startNewGame]);
 
   useEffect(() => () => peerRef.current?.close(false), []);
 
@@ -719,6 +758,7 @@ export default function App() {
     setOnlineRole(null);
     onlineRoleRef.current = null;
     setHostOnlineColor('w');
+    setDrawState('idle');
     setRematchState('idle');
     setOpponentProfile(null);
     setRoomCode('');
@@ -728,6 +768,43 @@ export default function App() {
 
   const myOnlineColor: Color =
     onlineRole === 'host' ? hostOnlineColor : hostOnlineColor === 'w' ? 'b' : 'w';
+
+  const handleOfferDraw = () => {
+    if (mode !== 'online' || !onlineConnected || state.gameOver || state.moveLog.length === 0) return;
+    setDrawState('sent');
+    peerRef.current?.send({ type: 'draw_offer' });
+    showToast('Đã gửi đề nghị hòa cờ');
+  };
+
+  const handleAcceptDraw = () => {
+    if (mode !== 'online' || !onlineConnected || state.gameOver) return;
+    peerRef.current?.send({ type: 'draw_accept' });
+    applyAgreedDraw();
+  };
+
+  const handleDeclineDraw = () => {
+    if (mode !== 'online' || !onlineConnected) return;
+    setDrawState('idle');
+    peerRef.current?.send({ type: 'draw_decline' });
+  };
+
+  const handleAiDifficultyChange = (nextDiff: AIDifficulty) => {
+    setAiDifficulty(nextDiff);
+    setProfile((prev) => {
+      const updated = { ...prev, aiDifficulty: nextDiff };
+      saveProfile(updated);
+      return updated;
+    });
+  };
+
+  const handleRequestHint = () => {
+    if (mode === 'online' || state.gameOver || !canInteract) return;
+    const mv = pickAIMove(stateRef.current, variantRef.current, 'hard');
+    if (mv) {
+      setHintMove(mv);
+      showToast(`Gợi ý: ${coordName(mv.fromR, mv.fromC)} → ${coordName(mv.toR, mv.toC)}`);
+    }
+  };
 
   const handleOfferRematch = () => {
     if (mode !== 'online' || !onlineConnected) return;
@@ -902,6 +979,7 @@ export default function App() {
     const snap = state.history[state.history.length - steps];
     if (snap) {
       setShowGameOver(false);
+      setHintMove(null);
       setState({ ...snap, history: nextHist });
     }
   }, [state.history, state.turn, aiThinking, mode, playerSide]);
@@ -1109,6 +1187,21 @@ export default function App() {
               </svg>
             )}
           </button>
+          {mode !== 'online' && !state.gameOver && (
+            <button
+              type="button"
+              disabled={!canInteract}
+              title="Gợi ý nước đi tốt nhất"
+              onClick={handleRequestHint}
+              className="w-8 h-8 rounded-lg flex items-center justify-center bg-stone-900 hover:bg-emerald-500/20 text-emerald-300 border border-stone-700/80 hover:border-emerald-500/40 transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 18h6" />
+                <path d="M10 22h4" />
+                <path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" />
+              </svg>
+            </button>
+          )}
           <button
             type="button"
             title="Xoay bàn cờ"
@@ -1204,6 +1297,7 @@ export default function App() {
                 emotes={emotes}
                 toastMsg={toastMsg}
                 pendingPromo={isReplaying ? null : pendingPromo}
+                hintMove={isReplaying ? null : hintMove}
                 showGameOver={isReplaying ? false : showGameOver}
                 playAgainLabel={
                   mode === 'online' && onlineConnected
@@ -1279,6 +1373,7 @@ export default function App() {
           boardTheme={boardTheme}
           pieceSet={pieceSet}
           playerSide={playerSide}
+          aiDifficulty={aiDifficulty}
           timeControl={timeControl}
           vfxEnabled={vfxEnabled}
           hideCaptured={hideCaptured}
@@ -1294,6 +1389,7 @@ export default function App() {
           opponentName={currentOpponentName}
           headToHead={currentH2H}
           vsMatches={currentVsMatches}
+          drawState={drawState}
           rematchState={rematchState}
           replayPly={replayPly}
           onReplayPlyChange={(ply) => {
@@ -1314,6 +1410,7 @@ export default function App() {
             setPlayerSide(c);
             startNewGame(variant, mode, c, timeControl);
           }}
+          onAiDifficultyChange={handleAiDifficultyChange}
           onTimeControlChange={(tc) => {
             setTimeControl(tc);
             startNewGame(variant, mode, playerSide, tc);
@@ -1333,6 +1430,9 @@ export default function App() {
             }
           }}
           onJoinRoom={handleJoinRoom}
+          onOfferDraw={handleOfferDraw}
+          onAcceptDraw={handleAcceptDraw}
+          onDeclineDraw={handleDeclineDraw}
           onOfferRematch={handleOfferRematch}
           onAcceptRematch={handleAcceptRematch}
           onDisconnectOnline={handleDisconnectOnline}

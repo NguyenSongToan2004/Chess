@@ -5,6 +5,7 @@ export type GameMode = 'ai' | 'pvp' | 'online';
 export type OnlineRole = 'host' | 'guest' | null;
 export type BoardTheme = 'wood' | 'emerald' | 'slate';
 export type PieceSet = 'custom' | 'classic';
+export type AIDifficulty = 'easy' | 'medium' | 'hard';
 
 export interface Piece {
   color: Color;
@@ -100,6 +101,7 @@ export interface PlayerProfile {
   vfxEnabled: boolean;
   soundOn: boolean;
   pieceSet: PieceSet;
+  aiDifficulty: AIDifficulty;
   wins: number;
   losses: number;
   draws: number;
@@ -116,5 +118,8 @@ export type OnlinePayload =
   | { type: 'emote'; icon: string; label: string }
   | { type: 'profile'; name: string; avatar: string }
   | { type: 'resign'; side: Color }
+  | { type: 'draw_offer' }
+  | { type: 'draw_accept' }
+  | { type: 'draw_decline' }
   | { type: 'rematch_offer' }
   | { type: 'rematch_accept' };
