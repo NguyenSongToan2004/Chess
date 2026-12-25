@@ -28,15 +28,20 @@ import {
   coordName,
   countHiddenOnBoard,
   createInitialState,
+  createStateFromFEN,
   effectiveType,
   findKing,
+  findMoveByUci,
   getAllLegalMoves,
   isInCheck,
+  moveToUci,
   needsPromotionPrompt,
   parseTimeControl,
   snapshotState,
 } from './engine/rules';
 import { pickAIMove } from './engine/ai';
+import { CHESS_PUZZLES } from './engine/puzzles';
+import { boardToFEN, exportPGN } from './engine/notation';
 import { soundEngine } from './audio/soundEngine';
 import { createPieceSprites } from './vfx/pieceSprites';
 import { VFXEngine } from './vfx/vfxEngine';
@@ -46,10 +51,18 @@ import { PlayerBar } from './components/PlayerBar';
 import { EmoteBar } from './components/EmoteBar';
 import { SidePanel } from './components/SidePanel';
 import { DrawOfferState, RematchState } from './components/OnlinePanel';
+import { PuzzleStatus } from './components/PuzzlePanel';
 import { RulesModal } from './components/RulesModal';
 import { ProfileModal } from './components/ProfileModal';
 import { BoardSyncSkeleton, FullPageSkeleton } from './components/AppSkeleton';
-import { loadProfile, normalizeOpponentKey, recordMatch, resetProfileStats, saveProfile } from './storage/playerProfile';
+import {
+  loadProfile,
+  markPuzzleSolved,
+  normalizeOpponentKey,
+  recordMatch,
+  resetProfileStats,
+  saveProfile,
+} from './storage/playerProfile';
 
 const HOST_SESSION_KEY = 'co_vua_up_host_session_v1';
 
@@ -125,6 +138,10 @@ export default function App() {
   const [pieceSet, setPieceSet] = useState<PieceSet>(() => profile.pieceSet);
   const [aiDifficulty, setAiDifficulty] = useState<AIDifficulty>(() => profile.aiDifficulty);
   const [hintMove, setHintMove] = useState<Move | null>(null);
+  const [puzzleIndex, setPuzzleIndex] = useState<number>(0);
+  const [puzzleStep, setPuzzleStep] = useState<number>(0);
+  const [puzzleStatus, setPuzzleStatus] = useState<PuzzleStatus>('solving');
+  const [puzzleShowHint, setPuzzleShowHint] = useState<boolean>(false);
   const [hideCaptured, setHideCaptured] = useState<boolean>(true);
   const [showPseudoHints, setShowPseudoHints] = useState<boolean>(true);
   const [rulesOpen, setRulesOpen] = useState<boolean>(false);
@@ -797,8 +814,97 @@ export default function App() {
     });
   };
 
+  const loadPuzzle = useCallback(
+    (idx: number) => {
+      const safeIdx = ((idx % CHESS_PUZZLES.length) + CHESS_PUZZLES.length) % CHESS_PUZZLES.length;
+      const puz = CHESS_PUZZLES[safeIdx];
+      if (aiTimerRef.current) window.clearTimeout(aiTimerRef.current);
+      if (gameOverTimerRef.current) window.clearTimeout(gameOverTimerRef.current);
+      setPuzzleIndex(safeIdx);
+      setPuzzleStep(0);
+      setPuzzleStatus('solving');
+      setPuzzleShowHint(false);
+      setHintMove(null);
+      setPendingPromo(null);
+      setShowGameOver(false);
+      animRef.current = null;
+      vfxEngine.clear();
+      const fresh = createStateFromFEN(puz.fen);
+      stateRef.current = fresh;
+      setState(fresh);
+      setFlippedView(fresh.turn === 'b');
+      setRedrawSignal((n) => n + 1);
+    },
+    [vfxEngine]
+  );
+
+  const handlePuzzleMove = useCallback(
+    (mv: Move, promo: PieceType | null = null) => {
+      const puz = CHESS_PUZZLES[puzzleIndex];
+      if (!puz || puzzleStatus === 'solved') return;
+      const expectedUci = puz.solution[puzzleStep];
+      const playedUci = moveToUci(mv, promo);
+      const isMatch =
+        playedUci === expectedUci ||
+        (!promo && expectedUci.length === 5 && playedUci === expectedUci.slice(0, 4));
+
+      if (!isMatch) {
+        setPuzzleStatus('wrong');
+        soundEngine.play('spy');
+        showToast('Chưa đúng — thử nước khác nhé!');
+        return;
+      }
+
+      const finalPromo =
+        promo ?? (expectedUci.length === 5 ? (expectedUci[4].toUpperCase() as PieceType) : null);
+      commitMove(mv, finalPromo);
+      const nextStep = puzzleStep + 1;
+
+      if (nextStep >= puz.solution.length) {
+        setPuzzleStep(nextStep);
+        setPuzzleStatus('solved');
+        setProfile((prev) => markPuzzleSolved(prev, puz.id));
+        soundEngine.play('royal');
+        showToast('Chính xác! Đã giải xong thế cờ.');
+        return;
+      }
+
+      // Auto-play opponent's forced reply
+      setPuzzleStep(nextStep + 1);
+      setPuzzleStatus('solving');
+      const replyUci = puz.solution[nextStep];
+      window.setTimeout(() => {
+        const found = findMoveByUci(stateRef.current, replyUci);
+        if (found) {
+          commitMove(found.move, found.promo);
+        }
+      }, 380);
+    },
+    [commitMove, puzzleIndex, puzzleStatus, puzzleStep, showToast]
+  );
+
+  const handleCopyText = useCallback(
+    (text: string, label: string) => {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      showToast(`Đã copy ${label}`);
+    },
+    [showToast]
+  );
+
   const handleRequestHint = () => {
     if (mode === 'online' || state.gameOver || !canInteract) return;
+    if (mode === 'puzzle') {
+      const puz = CHESS_PUZZLES[puzzleIndex];
+      const expected = puz?.solution[puzzleStep];
+      setPuzzleShowHint(true);
+      if (expected) {
+        const found = findMoveByUci(stateRef.current, expected);
+        if (found) setHintMove(found.move);
+      }
+      return;
+    }
     const mv = pickAIMove(stateRef.current, variantRef.current, 'hard');
     if (mv) {
       setHintMove(mv);
@@ -849,7 +955,7 @@ export default function App() {
       recordedGameOverRef.current = false;
       return;
     }
-    if (recordedGameOverRef.current || mode === 'pvp') return;
+    if (recordedGameOverRef.current || mode === 'pvp' || mode === 'puzzle') return;
     recordedGameOverRef.current = true;
 
     const mySide: Color | null =
@@ -985,6 +1091,10 @@ export default function App() {
   }, [state.history, state.turn, aiThinking, mode, playerSide]);
 
   const handleNewGameClick = () => {
+    if (mode === 'puzzle') {
+      loadPuzzle(puzzleIndex);
+      return;
+    }
     const inProgress = state.moveLog.length > 0 && !state.gameOver;
     if (inProgress && !confirmNewGame) {
       setConfirmNewGame(true);
@@ -1069,6 +1179,7 @@ export default function App() {
     !state.gameOver &&
     !aiThinking &&
     !pendingPromo &&
+    !(mode === 'puzzle' && puzzleStatus === 'solved') &&
     !(mode === 'ai' && state.turn !== playerSide) &&
     !(mode === 'online' && (!onlineConnected || state.turn !== myOnlineColor));
 
@@ -1090,6 +1201,10 @@ export default function App() {
   const nameFor = (col: Color) => {
     const label = col === 'w' ? 'Trắng' : 'Đen';
     if (mode === 'pvp') return label;
+    if (mode === 'puzzle') {
+      const solverSide: Color = CHESS_PUZZLES[puzzleIndex].fen.includes(' b ') ? 'b' : 'w';
+      return col === solverSide ? `${profile.name} (${label})` : `Thế cờ (${label})`;
+    }
     if (mode === 'online') {
       if (!onlineConnected) return `${label} (Online)`;
       const isMe = col === myOnlineColor;
@@ -1310,6 +1425,11 @@ export default function App() {
                 }
                 onFirstGesture={() => soundEngine.ensure()}
                 onExecuteMove={(mv) => {
+                  if (mode === 'puzzle') {
+                    if (needsPromotionPrompt(state, mv)) setPendingPromo(mv);
+                    else handlePuzzleMove(mv);
+                    return;
+                  }
                   if (needsPromotionPrompt(state, mv)) setPendingPromo(mv);
                   else commitMove(mv);
                 }}
@@ -1317,12 +1437,15 @@ export default function App() {
                   if (pendingPromo) {
                     const mv = pendingPromo;
                     setPendingPromo(null);
-                    commitMove(mv, piece);
+                    if (mode === 'puzzle') handlePuzzleMove(mv, piece);
+                    else commitMove(mv, piece);
                   }
                 }}
                 onCloseGameOver={() => setShowGameOver(false)}
                 onPlayAgain={() => {
-                  if (mode === 'online' && onlineConnected) {
+                  if (mode === 'puzzle') {
+                    loadPuzzle(puzzleIndex + 1);
+                  } else if (mode === 'online' && onlineConnected) {
                     if (rematchState === 'received') handleAcceptRematch();
                     else if (rematchState === 'idle') handleOfferRematch();
                   } else {
@@ -1391,6 +1514,13 @@ export default function App() {
           vsMatches={currentVsMatches}
           drawState={drawState}
           rematchState={rematchState}
+          puzzle={CHESS_PUZZLES[puzzleIndex]}
+          puzzleIndex={puzzleIndex}
+          totalPuzzles={CHESS_PUZZLES.length}
+          solvedPuzzlesCount={profile.solvedPuzzles.length}
+          isCurrentPuzzleSolved={profile.solvedPuzzles.includes(CHESS_PUZZLES[puzzleIndex].id)}
+          puzzleStatus={puzzleStatus}
+          puzzleShowHint={puzzleShowHint}
           replayPly={replayPly}
           onReplayPlyChange={(ply) => {
             if (state.gameOver) setReplayPly(ply);
@@ -1402,7 +1532,12 @@ export default function App() {
           onModeChange={(m) => {
             if (mode === 'online' && m !== 'online') handleDisconnectOnline();
             setMode(m);
-            startNewGame(variant, m, playerSide, timeControl);
+            if (m === 'puzzle') {
+              setVariant('classic');
+              loadPuzzle(puzzleIndex);
+            } else {
+              startNewGame(variant, m, playerSide, timeControl);
+            }
           }}
           onBoardThemeChange={handleBoardThemeChange}
           onPieceSetChange={handlePieceSetChange}
@@ -1436,6 +1571,17 @@ export default function App() {
           onOfferRematch={handleOfferRematch}
           onAcceptRematch={handleAcceptRematch}
           onDisconnectOnline={handleDisconnectOnline}
+          onPuzzlePrev={() => loadPuzzle(puzzleIndex - 1)}
+          onPuzzleNext={() => loadPuzzle(puzzleIndex + 1)}
+          onPuzzleRetry={() => loadPuzzle(puzzleIndex)}
+          onPuzzleHint={handleRequestHint}
+          onCopyPGN={() =>
+            handleCopyText(
+              exportPGN(state, { white: nameFor('w'), black: nameFor('b'), variant }),
+              'biên bản PGN'
+            )
+          }
+          onCopyFEN={() => handleCopyText(boardToFEN(state), 'chuỗi FEN')}
         />
       </main>
 

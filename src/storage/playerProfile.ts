@@ -18,6 +18,7 @@ export const DEFAULT_PROFILE: PlayerProfile = {
   bestStreak: 0,
   recentMatches: [],
   headToHead: {},
+  solvedPuzzles: [],
 };
 
 export function normalizeOpponentKey(name: string): string {
@@ -38,7 +39,10 @@ export function loadProfile(): PlayerProfile {
       soundOn: typeof parsed.soundOn === 'boolean' ? parsed.soundOn : DEFAULT_PROFILE.soundOn,
       pieceSet: parsed.pieceSet === 'classic' || parsed.pieceSet === 'custom' ? parsed.pieceSet : DEFAULT_PROFILE.pieceSet,
       aiDifficulty:
-        parsed.aiDifficulty === 'easy' || parsed.aiDifficulty === 'medium' || parsed.aiDifficulty === 'hard'
+        parsed.aiDifficulty === 'easy' ||
+        parsed.aiDifficulty === 'medium' ||
+        parsed.aiDifficulty === 'hard' ||
+        parsed.aiDifficulty === 'master'
           ? parsed.aiDifficulty
           : DEFAULT_PROFILE.aiDifficulty,
       wins: Number.isFinite(parsed.wins) ? Number(parsed.wins) : 0,
@@ -48,9 +52,12 @@ export function loadProfile(): PlayerProfile {
       bestStreak: Number.isFinite(parsed.bestStreak) ? Number(parsed.bestStreak) : 0,
       recentMatches: Array.isArray(parsed.recentMatches) ? parsed.recentMatches.slice(0, 20) : [],
       headToHead,
+      solvedPuzzles: Array.isArray(parsed.solvedPuzzles)
+        ? parsed.solvedPuzzles.filter((id): id is string => typeof id === 'string')
+        : [],
     };
   } catch {
-    return { ...DEFAULT_PROFILE, headToHead: {} };
+    return { ...DEFAULT_PROFILE, headToHead: {}, solvedPuzzles: [] };
   }
 }
 
@@ -93,6 +100,16 @@ export function recordMatch(
       ...profile.headToHead,
       [oppKey]: nextH2H,
     },
+  };
+  saveProfile(updated);
+  return updated;
+}
+
+export function markPuzzleSolved(profile: PlayerProfile, puzzleId: string): PlayerProfile {
+  if (profile.solvedPuzzles.includes(puzzleId)) return profile;
+  const updated: PlayerProfile = {
+    ...profile,
+    solvedPuzzles: [...profile.solvedPuzzles, puzzleId],
   };
   saveProfile(updated);
   return updated;

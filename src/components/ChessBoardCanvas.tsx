@@ -84,6 +84,11 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
   const [selected, setSelected] = useState<Square | null>(null);
   const [legalMoves, setLegalMoves] = useState<Move[]>([]);
   const cursorRef = useRef<Square>({ r: 6, c: 4 });
+  const rightDragRef = useRef<{ from: Square; color: string } | null>(null);
+  const marksRef = useRef<{
+    squares: { r: number; c: number; color: string }[];
+    arrows: { from: Square; to: Square; color: string }[];
+  }>({ squares: [], arrows: [] });
   const draggingRef = useRef<{
     fromR: number;
     fromC: number;
@@ -98,6 +103,7 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
   useEffect(() => {
     setSelected(null);
     setLegalMoves([]);
+    marksRef.current = { squares: [], arrows: [] };
   }, [state.turn, state.moveLog.length, variant]);
 
   const boardToScreen = useCallback(
@@ -389,6 +395,48 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
       ctx.restore();
     }
 
+    // 6c. User tactical right-click highlights & arrows
+    if (marksRef.current.squares.length > 0 || marksRef.current.arrows.length > 0) {
+      ctx.save();
+      for (const mk of marksRef.current.squares) {
+        const pt = boardToScreen(mk.r, mk.c, sq);
+        ctx.beginPath();
+        ctx.arc(pt.x + sq / 2, pt.y + sq / 2, sq * 0.43, 0, Math.PI * 2);
+        ctx.strokeStyle = mk.color;
+        ctx.lineWidth = Math.max(3.5, sq * 0.075);
+        ctx.stroke();
+      }
+      for (const arr of marksRef.current.arrows) {
+        const fromPt = boardToScreen(arr.from.r, arr.from.c, sq);
+        const toPt = boardToScreen(arr.to.r, arr.to.c, sq);
+        const x1 = fromPt.x + sq / 2;
+        const y1 = fromPt.y + sq / 2;
+        const x2 = toPt.x + sq / 2;
+        const y2 = toPt.y + sq / 2;
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const headLen = sq * 0.28;
+        const endX = x2 - Math.cos(angle) * (sq * 0.14);
+        const endY = y2 - Math.sin(angle) * (sq * 0.14);
+
+        ctx.strokeStyle = arr.color;
+        ctx.fillStyle = arr.color;
+        ctx.lineWidth = Math.max(6, sq * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(endX - Math.cos(angle) * (headLen * 0.45), endY - Math.sin(angle) * (headLen * 0.45));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(endX, endY);
+        ctx.lineTo(endX - headLen * Math.cos(angle - Math.PI / 6), endY - headLen * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(endX - headLen * Math.cos(angle + Math.PI / 6), endY - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // 7. VFX
     if (vfxEnabled || state.gameOver) {
       vfxEngine.render(ctx, now, size);
@@ -479,12 +527,31 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
           tabIndex={0}
           aria-label="Bàn cờ Vua Úp và Chiêu Thức"
           className="w-full h-full block cursor-pointer"
+          onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
+            const pt = getPoint(e);
+            const cell = screenToBoard(pt.x, pt.y, pt.size / 8);
+
+            // Right-click: draw tactical circles / arrows (works anytime)
+            if (e.button === 2) {
+              if (!cell) return;
+              const color = e.shiftKey
+                ? 'rgba(244, 63, 94, 0.85)'
+                : e.altKey
+                  ? 'rgba(56, 189, 248, 0.85)'
+                  : 'rgba(245, 158, 11, 0.85)';
+              rightDragRef.current = { from: cell, color };
+              return;
+            }
+
+            if (marksRef.current.squares.length > 0 || marksRef.current.arrows.length > 0) {
+              marksRef.current = { squares: [], arrows: [] };
+              drawBoard();
+            }
+
             if (!canInteract) return;
             onFirstGesture();
             e.currentTarget.focus();
-            const pt = getPoint(e);
-            const cell = screenToBoard(pt.x, pt.y, pt.size / 8);
             if (!cell) return;
             cursorRef.current = cell;
 
@@ -527,6 +594,27 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
             if (drag.isDragging) drawBoard();
           }}
           onPointerUp={(e) => {
+            if (e.button === 2 && rightDragRef.current) {
+              const { from, color } = rightDragRef.current;
+              rightDragRef.current = null;
+              const pt = getPoint(e);
+              const to = screenToBoard(pt.x, pt.y, pt.size / 8);
+              if (to) {
+                if (to.r === from.r && to.c === from.c) {
+                  const idx = marksRef.current.squares.findIndex((s) => s.r === to.r && s.c === to.c);
+                  if (idx >= 0) marksRef.current.squares.splice(idx, 1);
+                  else marksRef.current.squares.push({ r: to.r, c: to.c, color });
+                } else {
+                  const idx = marksRef.current.arrows.findIndex(
+                    (a) => a.from.r === from.r && a.from.c === from.c && a.to.r === to.r && a.to.c === to.c
+                  );
+                  if (idx >= 0) marksRef.current.arrows.splice(idx, 1);
+                  else marksRef.current.arrows.push({ from, to, color });
+                }
+                drawBoard();
+              }
+              return;
+            }
             if (!draggingRef.current) return;
             const drag = draggingRef.current;
             draggingRef.current = null;

@@ -3,6 +3,8 @@ import { AIDifficulty, BoardTheme, Color, GameMode, GameState, GameVariant, Head
 import { BOARD_THEMES, PIECE_UNICODE, TIME_CONTROLS } from '../engine/constants';
 import { isInCheck } from '../engine/rules';
 import { DrawOfferState, OnlinePanel, RematchState } from './OnlinePanel';
+import { PuzzlePanel, PuzzleStatus } from './PuzzlePanel';
+import { ChessPuzzle } from '../engine/puzzles';
 
 interface SidePanelProps {
   state: GameState;
@@ -29,6 +31,13 @@ interface SidePanelProps {
   vsMatches: MatchRecord[];
   drawState: DrawOfferState;
   rematchState: RematchState;
+  puzzle: ChessPuzzle;
+  puzzleIndex: number;
+  totalPuzzles: number;
+  solvedPuzzlesCount: number;
+  isCurrentPuzzleSolved: boolean;
+  puzzleStatus: PuzzleStatus;
+  puzzleShowHint: boolean;
   replayPly: number | null;
   onReplayPlyChange: (ply: number | null) => void;
   onVariantChange: (v: GameVariant) => void;
@@ -48,6 +57,12 @@ interface SidePanelProps {
   onOfferRematch: () => void;
   onAcceptRematch: () => void;
   onDisconnectOnline: () => void;
+  onPuzzlePrev: () => void;
+  onPuzzleNext: () => void;
+  onPuzzleRetry: () => void;
+  onPuzzleHint: () => void;
+  onCopyPGN: () => void;
+  onCopyFEN: () => void;
 }
 
 function computeHiddenPool(state: GameState, color: Color, hideCaptured: boolean) {
@@ -74,6 +89,7 @@ const MODE_OPTIONS: { value: GameMode; label: string }[] = [
   { value: 'ai', label: 'Đấu AI' },
   { value: 'pvp', label: '2 Người' },
   { value: 'online', label: 'Online' },
+  { value: 'puzzle', label: 'Giải đố' },
 ];
 
 const VARIANT_OPTIONS: { value: GameVariant; label: string }[] = [
@@ -86,6 +102,7 @@ const AI_DIFFICULTY_OPTIONS: { value: AIDifficulty; label: string }[] = [
   { value: 'easy', label: 'Dễ' },
   { value: 'medium', label: 'Vừa' },
   { value: 'hard', label: 'Khó' },
+  { value: 'master', label: 'Cao thủ' },
 ];
 
 const THEME_KEYS: BoardTheme[] = ['wood', 'emerald', 'slate'];
@@ -114,6 +131,13 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   vsMatches,
   drawState,
   rematchState,
+  puzzle,
+  puzzleIndex,
+  totalPuzzles,
+  solvedPuzzlesCount,
+  isCurrentPuzzleSolved,
+  puzzleStatus,
+  puzzleShowHint,
   replayPly,
   onReplayPlyChange,
   onVariantChange,
@@ -133,10 +157,17 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   onOfferRematch,
   onAcceptRematch,
   onDisconnectOnline,
+  onPuzzlePrev,
+  onPuzzleNext,
+  onPuzzleRetry,
+  onPuzzleHint,
+  onCopyPGN,
+  onCopyFEN,
 }) => {
   const logRef = useRef<HTMLDivElement>(null);
   const [infoTab, setInfoTab] = useState<'log' | 'pool'>('log');
-  const isMystery = variant === 'mystery' || variant === 'blind_mystery';
+  const [copiedNotation, setCopiedNotation] = useState<'pgn' | 'fen' | null>(null);
+  const isMystery = mode !== 'puzzle' && (variant === 'mystery' || variant === 'blind_mystery');
   const inCheck = !state.gameOver && isInCheck(state.board, state.turn);
 
   useEffect(() => {
@@ -186,13 +217,13 @@ export const SidePanel: React.FC<SidePanelProps> = ({
 
         {/* Segmented Control: Chế độ */}
         <div className="space-y-2">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-stone-950/80 border border-stone-800/90">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-stone-950/80 border border-stone-800/90">
             {MODE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
                 onClick={() => onModeChange(opt.value)}
-                className={`py-1.5 rounded-lg text-xs font-semibold transition ${
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition ${
                   mode === opt.value
                     ? 'bg-amber-500 text-stone-950 shadow-sm'
                     : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/60'
@@ -203,24 +234,42 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             ))}
           </div>
 
-          {/* Segmented Control: Thể thức */}
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-stone-950/80 border border-stone-800/90">
-            {VARIANT_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onVariantChange(opt.value)}
-                className={`py-1.5 rounded-lg text-xs font-semibold transition ${
-                  variant === opt.value
-                    ? 'bg-stone-800 text-amber-300 border border-amber-500/35 shadow-sm'
-                    : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/40 border border-transparent'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          {/* Segmented Control: Thể thức (ẩn khi đang Giải đố) */}
+          {mode !== 'puzzle' && (
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-stone-950/80 border border-stone-800/90">
+              {VARIANT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onVariantChange(opt.value)}
+                  className={`py-1.5 rounded-lg text-xs font-semibold transition ${
+                    variant === opt.value
+                      ? 'bg-stone-800 text-amber-300 border border-amber-500/35 shadow-sm'
+                      : 'text-stone-400 hover:text-stone-200 hover:bg-stone-800/40 border border-transparent'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {mode === 'puzzle' && (
+          <PuzzlePanel
+            puzzle={puzzle}
+            puzzleIndex={puzzleIndex}
+            totalPuzzles={totalPuzzles}
+            solvedCount={solvedPuzzlesCount}
+            isSolvedBefore={isCurrentPuzzleSolved}
+            status={puzzleStatus}
+            showHintText={puzzleShowHint}
+            onPrev={onPuzzlePrev}
+            onNext={onPuzzleNext}
+            onRetry={onPuzzleRetry}
+            onShowHint={onPuzzleHint}
+          />
+        )}
 
         {mode === 'online' && (
           <OnlinePanel
@@ -250,34 +299,36 @@ export const SidePanel: React.FC<SidePanelProps> = ({
           />
         )}
 
-        {/* Đồng hồ + Bạn cầm + Màu bàn cờ */}
+        {/* Đồng hồ + Độ khó AI + Bạn cầm + Màu bàn cờ */}
         <div className="flex items-end gap-2 flex-wrap">
-          <div className="flex-1 min-w-[130px]">
-            <label htmlFor="timeControlSelect" className="block text-[11px] text-stone-400 mb-1">
-              Đồng hồ
-            </label>
-            <select
-              id="timeControlSelect"
-              value={timeControl}
-              onChange={(e) => onTimeControlChange(e.target.value)}
-              className="w-full rounded-lg bg-stone-900 border border-stone-700 text-stone-100 text-xs px-2 py-1.5 focus:outline-none focus:border-amber-500"
-            >
-              {TIME_CONTROLS.map((tc) => (
-                <option key={tc.value} value={tc.value}>{tc.label}</option>
-              ))}
-            </select>
-          </div>
+          {mode !== 'puzzle' && (
+            <div className="flex-1 min-w-[130px]">
+              <label htmlFor="timeControlSelect" className="block text-[11px] text-stone-400 mb-1">
+                Đồng hồ
+              </label>
+              <select
+                id="timeControlSelect"
+                value={timeControl}
+                onChange={(e) => onTimeControlChange(e.target.value)}
+                className="w-full rounded-lg bg-stone-900 border border-stone-700 text-stone-100 text-xs px-2 py-1.5 focus:outline-none focus:border-amber-500"
+              >
+                {TIME_CONTROLS.map((tc) => (
+                  <option key={tc.value} value={tc.value}>{tc.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {mode === 'ai' && (
-            <div className="shrink-0">
+            <div className="w-full">
               <label className="block text-[11px] text-stone-400 mb-1">Độ khó AI</label>
-              <div className="grid grid-cols-3 gap-0.5 p-0.5 h-[30px] rounded-lg bg-stone-900 border border-stone-700">
+              <div className="grid grid-cols-4 gap-0.5 p-0.5 h-[30px] rounded-lg bg-stone-900 border border-stone-700">
                 {AI_DIFFICULTY_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => onAiDifficultyChange(opt.value)}
-                    className={`px-2 rounded-md text-[11px] font-semibold transition ${
+                    className={`px-1.5 rounded-md text-[11px] font-semibold transition ${
                       aiDifficulty === opt.value
                         ? 'bg-amber-500 text-stone-950'
                         : 'text-stone-400 hover:text-stone-200'
@@ -422,6 +473,37 @@ export const SidePanel: React.FC<SidePanelProps> = ({
               </button>
             )}
           </div>
+
+          {infoTab === 'log' && (
+            <div className="flex items-center gap-1">
+              {state.moveLog.length > 0 && (
+                <button
+                  type="button"
+                  title="Copy biên bản PGN"
+                  onClick={() => {
+                    onCopyPGN();
+                    setCopiedNotation('pgn');
+                    setTimeout(() => setCopiedNotation(null), 1400);
+                  }}
+                  className="px-2 h-6 rounded-md text-[10px] font-semibold bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-700/80 transition"
+                >
+                  {copiedNotation === 'pgn' ? 'Đã copy' : 'PGN'}
+                </button>
+              )}
+              <button
+                type="button"
+                title="Copy chuỗi FEN hiện tại"
+                onClick={() => {
+                  onCopyFEN();
+                  setCopiedNotation('fen');
+                  setTimeout(() => setCopiedNotation(null), 1400);
+                }}
+                className="px-2 h-6 rounded-md text-[10px] font-semibold bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-700/80 transition"
+              >
+                {copiedNotation === 'fen' ? 'Đã copy' : 'FEN'}
+              </button>
+            </div>
+          )}
 
           {infoTab === 'log' && state.gameOver && state.moveLog.length > 0 && (() => {
             const total = state.moveLog.length;

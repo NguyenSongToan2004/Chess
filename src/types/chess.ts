@@ -1,11 +1,11 @@
 export type Color = 'w' | 'b';
 export type PieceType = 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
 export type GameVariant = 'mystery' | 'blind_mystery' | 'classic';
-export type GameMode = 'ai' | 'pvp' | 'online';
+export type GameMode = 'ai' | 'pvp' | 'online' | 'puzzle';
 export type OnlineRole = 'host' | 'guest' | null;
 export type BoardTheme = 'wood' | 'emerald' | 'slate';
 export type PieceSet = 'custom' | 'classic';
-export type AIDifficulty = 'easy' | 'medium' | 'hard';
+export type AIDifficulty = 'easy' | 'medium' | 'hard' | 'master';
 
 export interface Piece {
   color: Color;
@@ -109,6 +109,7 @@ export interface PlayerProfile {
   bestStreak: number;
   recentMatches: MatchRecord[];
   headToHead: Record<string, HeadToHeadStats>;
+  solvedPuzzles: string[];
 }
 
 export type OnlinePayload =

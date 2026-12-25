@@ -432,3 +432,83 @@ export function countHiddenOnBoard(board: Board, color: Color): number {
   }
   return n;
 }
+
+export function createStateFromFEN(fen: string): GameState {
+  const parts = fen.trim().split(/\s+/);
+  const placement = parts[0] || '';
+  const turn: Color = parts[1] === 'b' ? 'b' : 'w';
+  const castling = parts[2] || '-';
+
+  const board: Board = Array.from({ length: 8 }, () => Array<Piece | null>(8).fill(null));
+  const ranks = placement.split('/');
+
+  for (let r = 0; r < 8 && r < ranks.length; r++) {
+    let c = 0;
+    for (const ch of ranks[r]) {
+      if (ch >= '1' && ch <= '8') {
+        c += parseInt(ch, 10);
+      } else if (c < 8) {
+        const isWhite = ch === ch.toUpperCase();
+        const color: Color = isWhite ? 'w' : 'b';
+        const upper = ch.toUpperCase() as PieceType;
+        if (['K', 'Q', 'R', 'B', 'N', 'P'].includes(upper)) {
+          let hasMoved = true;
+          if (upper === 'K') {
+            hasMoved = isWhite ? !(castling.includes('K') || castling.includes('Q')) : !(castling.includes('k') || castling.includes('q'));
+          } else if (upper === 'R') {
+            if (isWhite && r === 7 && c === 7 && castling.includes('K')) hasMoved = false;
+            else if (isWhite && r === 7 && c === 0 && castling.includes('Q')) hasMoved = false;
+            else if (!isWhite && r === 0 && c === 7 && castling.includes('k')) hasMoved = false;
+            else if (!isWhite && r === 0 && c === 0 && castling.includes('q')) hasMoved = false;
+          } else if (upper === 'P') {
+            hasMoved = isWhite ? r !== 6 : r !== 1;
+          }
+          board[r][c] = {
+            color,
+            homeSide: color,
+            realType: upper,
+            pseudoType: upper,
+            revealed: true,
+            hasMoved,
+          };
+          c++;
+        }
+      }
+    }
+  }
+
+  return {
+    board,
+    turn,
+    enPassant: null,
+    captured: { w: [], b: [] },
+    moveLog: [],
+    lastMove: null,
+    history: [],
+    clocks: null,
+    clockRunning: false,
+    gameOver: false,
+    resultText: '',
+    winner: null,
+  };
+}
+
+export function moveToUci(move: Move, promoChoice: PieceType | null = null): string {
+  const base = `${FILES[move.fromC]}${8 - move.fromR}${FILES[move.toC]}${8 - move.toR}`;
+  return promoChoice ? `${base}${promoChoice.toLowerCase()}` : base;
+}
+
+export function findMoveByUci(st: GameState, uci: string): { move: Move; promo: PieceType | null } | null {
+  if (uci.length < 4) return null;
+  const fromC = FILES.indexOf(uci[0] as (typeof FILES)[number]);
+  const fromR = 8 - parseInt(uci[1], 10);
+  const toC = FILES.indexOf(uci[2] as (typeof FILES)[number]);
+  const toR = 8 - parseInt(uci[3], 10);
+  const promoChar = uci[4]?.toUpperCase() as PieceType | undefined;
+  const promo: PieceType | null =
+    promoChar && ['Q', 'R', 'B', 'N'].includes(promoChar) ? promoChar : null;
+
+  const legal = getLegalMovesForSquare(st, fromR, fromC);
+  const match = legal.find((m) => m.toR === toR && m.toC === toC);
+  return match ? { move: match, promo } : null;
+}
