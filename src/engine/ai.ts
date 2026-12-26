@@ -251,7 +251,12 @@ function alphaBeta(
   useQuiescence: boolean
 ): number {
   const moves = getAllLegalMoves({ board, turn, enPassant: null }, turn);
-  if (moves.length === 0) return 0;
+  if (moves.length === 0) {
+    if (isInCheck(board, turn)) {
+      return turn === aiColor ? -100000 - depth * 100 : 100000 + depth * 100;
+    }
+    return 0;
+  }
 
   for (const mv of moves) {
     const target = board[mv.toR][mv.toC];

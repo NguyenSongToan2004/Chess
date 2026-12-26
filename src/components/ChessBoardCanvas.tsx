@@ -21,9 +21,22 @@ export interface MoveAnim {
   toC: number;
   piece: Piece;
   wasHidden: boolean;
+  isReverseFlip?: boolean;
   isKnightLeap: boolean;
   startTime: number;
   duration: number;
+  secondary?: {
+    fromR: number;
+    fromC: number;
+    toR: number;
+    toC: number;
+    piece: Piece;
+  };
+  fadeInPiece?: {
+    r: number;
+    c: number;
+    piece: Piece;
+  };
 }
 
 interface ChessBoardCanvasProps {
@@ -318,6 +331,8 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
           continue;
         }
         if (anim && anim.toR === r && anim.toC === c) continue;
+        if (anim?.secondary && anim.secondary.toR === r && anim.secondary.toC === c) continue;
+        if (anim?.fadeInPiece && anim.fadeInPiece.r === r && anim.fadeInPiece.c === c) continue;
         const { x, y } = boardToScreen(r, c, sq);
         drawToken(x + sq / 2, y + sq / 2, sq, p);
       }
@@ -325,8 +340,27 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
 
     // 5. Animated moving piece
     if (anim) {
-      const t = Math.min(1, (now - anim.startTime) / anim.duration);
-      const ease = 1 - Math.pow(1 - t, 3);
+      const t = Math.min(1, Math.max(0, (now - anim.startTime) / anim.duration));
+      const ease = 1 - Math.pow(1 - t, 4);
+
+      // Gently fade in a restored captured piece when stepping backward
+      if (anim.fadeInPiece) {
+        const fPos = boardToScreen(anim.fadeInPiece.r, anim.fadeInPiece.c, sq);
+        ctx.save();
+        ctx.globalAlpha = ease;
+        drawToken(fPos.x + sq / 2, fPos.y + sq / 2, sq, anim.fadeInPiece.piece);
+        ctx.restore();
+      }
+
+      // Secondary piece (e.g. Castling Rook) glides in parallel
+      if (anim.secondary) {
+        const sFrom = boardToScreen(anim.secondary.fromR, anim.secondary.fromC, sq);
+        const sTo = boardToScreen(anim.secondary.toR, anim.secondary.toC, sq);
+        const scx = sFrom.x + (sTo.x - sFrom.x) * ease + sq / 2;
+        const scy = sFrom.y + (sTo.y - sFrom.y) * ease + sq / 2;
+        drawToken(scx, scy, sq, anim.secondary.piece);
+      }
+
       const fromPos = boardToScreen(anim.fromR, anim.fromC, sq);
       const toPos = boardToScreen(anim.toR, anim.toC, sq);
       const cx = fromPos.x + (toPos.x - fromPos.x) * ease + sq / 2;
@@ -334,8 +368,8 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
       let drawSq = sq;
       if (anim.isKnightLeap) {
         const arc = Math.sin(t * Math.PI);
-        cy -= arc * sq * 0.25;
-        drawSq = sq * (1 + arc * 0.05);
+        cy -= arc * sq * 0.22;
+        drawSq = sq * (1 + arc * 0.04);
       }
       let scaleX = 1;
       let forceHidden = false;
@@ -346,6 +380,14 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
         } else {
           scaleX = Math.max(0.08, (t - 0.5) * 2);
           forceHidden = false;
+        }
+      } else if (anim.isReverseFlip) {
+        if (t < 0.5) {
+          scaleX = Math.max(0.08, 1 - t * 2);
+          forceHidden = false;
+        } else {
+          scaleX = Math.max(0.08, (t - 0.5) * 2);
+          forceHidden = true;
         }
       }
       drawToken(cx, cy, drawSq, anim.piece, scaleX, forceHidden);
@@ -730,7 +772,9 @@ export const ChessBoardCanvas: React.FC<ChessBoardCanvasProps> = ({
                       ? 'Đầu hàng!'
                       : isTimeout
                         ? 'Hết thời gian!'
-                        : 'Hạ gục Vua — Chiến thắng!'}
+                        : state.resultText.includes('Chiếu bí')
+                          ? 'Chiếu bí — Chiến thắng!'
+                          : 'Chiến thắng!'}
                 </h2>
                 <p className="text-sm text-stone-300 mb-5">{state.resultText}</p>
                 <div className="flex gap-2 justify-center">

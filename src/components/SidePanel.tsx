@@ -39,7 +39,9 @@ interface SidePanelProps {
   puzzleStatus: PuzzleStatus;
   puzzleShowHint: boolean;
   replayPly: number | null;
+  replayPlaying: boolean;
   onReplayPlyChange: (ply: number | null) => void;
+  onToggleReplayPlay: () => void;
   onVariantChange: (v: GameVariant) => void;
   onModeChange: (m: GameMode) => void;
   onBoardThemeChange: (t: BoardTheme) => void;
@@ -139,7 +141,9 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   puzzleStatus,
   puzzleShowHint,
   replayPly,
+  replayPlaying,
   onReplayPlyChange,
+  onToggleReplayPlay,
   onVariantChange,
   onModeChange,
   onBoardThemeChange,
@@ -512,6 +516,18 @@ export const SidePanel: React.FC<SidePanelProps> = ({
             const atEnd = replayPly === null;
             return (
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  title={replayPlaying ? 'Tạm dừng (Phím Space)' : 'Tự động phát lại (Phím Space)'}
+                  onClick={onToggleReplayPlay}
+                  className={`px-2 h-6 rounded-md text-[10px] font-semibold flex items-center justify-center border transition ${
+                    replayPlaying
+                      ? 'bg-amber-500 text-stone-950 border-amber-400'
+                      : 'bg-stone-900 hover:bg-stone-800 text-amber-300 border-stone-700/80'
+                  }`}
+                >
+                  {replayPlaying ? 'Dừng' : 'Phát'}
+                </button>
                 <button
                   type="button"
                   title="Đầu ván"

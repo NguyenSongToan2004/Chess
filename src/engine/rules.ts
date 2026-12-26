@@ -395,7 +395,20 @@ export function getLegalMovesForSquare(
 ): Move[] {
   const p = st.board[r][c];
   if (!p || actingSide(p) !== st.turn) return [];
-  return generatePseudoMoves(st, r, c);
+  const color = st.turn;
+  const pseudo = generatePseudoMoves(st, r, c);
+
+  // Filter out any move that leaves own King in check (pinned piece, King walking into check, or ignoring check)
+  return pseudo.filter((mv) => {
+    const simBoard = cloneBoard(st.board);
+    const moving = simBoard[mv.fromR][mv.fromC];
+    // For unrevealed pieces (e.g. blind_mystery), don't leak spy identity before moving
+    if (moving && !moving.revealed) {
+      moving.color = color;
+    }
+    const { nextBoard } = applyMoveOnBoard(simBoard, mv, 'Q');
+    return !isInCheck(nextBoard, color);
+  });
 }
 
 export function getAllLegalMoves(

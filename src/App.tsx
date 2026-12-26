@@ -163,6 +163,9 @@ export default function App() {
   const [emotes, setEmotes] = useState<FloatingEmote[]>([]);
   const [redrawSignal, setRedrawSignal] = useState<number>(0);
   const [replayPly, setReplayPly] = useState<number | null>(null);
+  const [replayPlaying, setReplayPlaying] = useState<boolean>(false);
+  const replayPlyRef = useRef<number | null>(null);
+  replayPlyRef.current = replayPly;
 
   // Online state
   const [onlineRole, setOnlineRole] = useState<OnlineRole>(() => (savedHostSession ? 'host' : null));
@@ -315,18 +318,26 @@ export default function App() {
         }
         if (promotedTo) desc += ` =${PIECE_NAMES_VI[promotedTo]}`;
       }
+      const checkmate = !kingCaptured && enemyInCheck && enemyMoves.length === 0;
+      const stalemate = !kingCaptured && !enemyInCheck && enemyMoves.length === 0;
       if (kingCaptured) desc += ' [ĂN VUA]';
+      else if (checkmate) desc += ' #';
       else if (enemyInCheck) desc += ' +';
 
-      const gameOver = kingCaptured || enemyMoves.length === 0;
-      const winner: Color | 'draw' | null = kingCaptured ? prevColor : enemyMoves.length === 0 ? 'draw' : null;
+      const gameOver = kingCaptured || checkmate || stalemate;
+      const winner: Color | 'draw' | null =
+        kingCaptured || checkmate ? prevColor : stalemate ? 'draw' : null;
       const resultText = kingCaptured
         ? prevColor === 'w'
           ? 'Trắng đã trực tiếp ăn Vua Đen và giành chiến thắng!'
           : 'Đen đã trực tiếp ăn Vua Trắng và giành chiến thắng!'
-        : enemyMoves.length === 0
-          ? 'Hòa cờ (Không còn nước đi nào trên bàn)!'
-          : '';
+        : checkmate
+          ? prevColor === 'w'
+            ? 'Chiếu bí! Trắng giành chiến thắng!'
+            : 'Chiếu bí! Đen giành chiến thắng!'
+          : stalemate
+            ? 'Hòa cờ (Bí nước đi hợp lệ — Stalemate)!'
+            : '';
 
       const nextState: GameState = {
         board: nextBoard,
@@ -371,14 +382,27 @@ export default function App() {
       const fPt = toXY(move.fromR, move.fromC);
       const tPt = toXY(move.toR, move.toC);
 
-      if (kingCaptured) {
-        showToast(prevColor === 'w' ? 'TRẮNG HẠ GỤC VUA ĐEN!' : 'ĐEN HẠ GỤC VUA TRẮNG!');
-        vfxEngine.triggerKingCapture(tPt.x, tPt.y, sq);
+      if (kingCaptured || checkmate) {
+        showToast(
+          checkmate
+            ? prevColor === 'w'
+              ? 'CHIẾU BÍ! TRẮNG CHIẾN THẮNG!'
+              : 'CHIẾU BÍ! ĐEN CHIẾN THẮNG!'
+            : prevColor === 'w'
+              ? 'TRẮNG HẠ GỤC VUA ĐEN!'
+              : 'ĐEN HẠ GỤC VUA TRẮNG!'
+        );
+        if (checkKingPos) {
+          const kPt = toXY(checkKingPos.r, checkKingPos.c);
+          vfxEngine.triggerKingCapture(kPt.x, kPt.y, sq);
+        } else {
+          vfxEngine.triggerKingCapture(tPt.x, tPt.y, sq);
+        }
         soundEngine.play('kingkill');
         if (gameOverTimerRef.current) window.clearTimeout(gameOverTimerRef.current);
-        gameOverTimerRef.current = window.setTimeout(() => setShowGameOver(true), 1050);
-      } else if (enemyMoves.length === 0) {
-        soundEngine.play('kingkill');
+        gameOverTimerRef.current = window.setTimeout(() => setShowGameOver(true), 850);
+      } else if (stalemate) {
+        soundEngine.play('royal');
         setShowGameOver(true);
       } else {
         if (isSpyReveal) {
@@ -1109,10 +1133,144 @@ export default function App() {
 
   // Tự động thoát chế độ xem lại khi ván chưa kết thúc, có nước mới hoặc bắt đầu ván mới
   useEffect(() => {
-    if (!state.gameOver) setReplayPly(null);
+    if (!state.gameOver) {
+      setReplayPly(null);
+      setReplayPlaying(false);
+    }
   }, [state.gameOver, state.moveLog.length, variant, mode]);
 
-  // Phím tắt nhanh: F xoay bàn, Z đi lại, M tắt/bật âm thanh, ←/→ xem lại (chỉ sau khi hết trận)
+  const goToReplayPly = useCallback((nextPly: number | null, fromAutoPlay = false) => {
+    const currState = stateRef.current;
+    if (!currState.gameOver || currState.moveLog.length === 0) return;
+
+    const total = currState.moveLog.length;
+    const prevPly = replayPlyRef.current === null ? total : replayPlyRef.current;
+    const normalizedNext = nextPly !== null && nextPly >= total ? null : nextPly;
+    const targetPly = normalizedNext === null ? total : Math.max(0, normalizedNext);
+
+    if (!fromAutoPlay) setReplayPlaying(false);
+    if (targetPly === prevPly) return;
+
+    const getSnap = (ply: number) => (ply >= total ? currState : currState.history[ply]);
+    const prevSnap = getSnap(prevPly);
+    const nextSnap = getSnap(targetPly);
+
+    if (targetPly === prevPly + 1 && prevSnap && nextSnap && nextSnap.lastMove) {
+      // Trượt mượt tiến 1 nước
+      const lm = nextSnap.lastMove;
+      const movedPiece = nextSnap.board[lm.toR][lm.toC];
+      const prevPiece = prevSnap.board[lm.fromR][lm.fromC];
+      const wasCaptured = Boolean(prevSnap.board[lm.toR][lm.toC]);
+      if (movedPiece) {
+        let secondary: MoveAnim['secondary'] | undefined;
+        if (movedPiece.realType === 'K' && Math.abs(lm.toC - lm.fromC) === 2) {
+          const rookFromC = lm.toC > lm.fromC ? 7 : 0;
+          const rookToC = lm.toC > lm.fromC ? 5 : 3;
+          const rookPiece = nextSnap.board[lm.toR][rookToC];
+          if (rookPiece) {
+            secondary = { fromR: lm.toR, fromC: rookFromC, toR: lm.toR, toC: rookToC, piece: { ...rookPiece } };
+          }
+        }
+        const wasHidden = Boolean(prevPiece && !prevPiece.revealed && movedPiece.revealed);
+        animRef.current = {
+          fromR: lm.fromR,
+          fromC: lm.fromC,
+          toR: lm.toR,
+          toC: lm.toC,
+          piece: { ...movedPiece },
+          wasHidden,
+          isKnightLeap: movedPiece.realType === 'N' || (wasHidden && prevPiece?.pseudoType === 'N'),
+          startTime: performance.now(),
+          duration: wasHidden ? 280 : movedPiece.realType === 'N' ? 250 : 220,
+          secondary,
+        };
+        soundEngine.play(wasCaptured ? 'capture' : 'move');
+      }
+    } else if (targetPly === prevPly - 1 && prevSnap && nextSnap && prevSnap.lastMove) {
+      // Trượt mượt lùi 1 nước
+      const lm = prevSnap.lastMove;
+      const restoredPiece = nextSnap.board[lm.fromR][lm.fromC];
+      const prevMoved = prevSnap.board[lm.toR][lm.toC];
+      const capturedPiece = nextSnap.board[lm.toR][lm.toC];
+      if (restoredPiece) {
+        let secondary: MoveAnim['secondary'] | undefined;
+        if (restoredPiece.realType === 'K' && Math.abs(lm.toC - lm.fromC) === 2) {
+          const rookOrigC = lm.toC > lm.fromC ? 7 : 0;
+          const rookCastledC = lm.toC > lm.fromC ? 5 : 3;
+          const rookPiece = nextSnap.board[lm.fromR][rookOrigC];
+          if (rookPiece) {
+            secondary = {
+              fromR: lm.fromR,
+              fromC: rookCastledC,
+              toR: lm.fromR,
+              toC: rookOrigC,
+              piece: { ...rookPiece },
+            };
+          }
+        }
+        const isReverseFlip = Boolean(!restoredPiece.revealed && prevMoved?.revealed);
+        animRef.current = {
+          fromR: lm.toR,
+          fromC: lm.toC,
+          toR: lm.fromR,
+          toC: lm.fromC,
+          piece: { ...(prevMoved ?? restoredPiece) },
+          wasHidden: false,
+          isReverseFlip,
+          isKnightLeap: restoredPiece.realType === 'N',
+          startTime: performance.now(),
+          duration: isReverseFlip ? 260 : 210,
+          secondary,
+          fadeInPiece: capturedPiece ? { r: lm.toR, c: lm.toC, piece: { ...capturedPiece } } : undefined,
+        };
+        soundEngine.play('move');
+      }
+    } else {
+      animRef.current = null;
+    }
+
+    replayPlyRef.current = normalizedNext;
+    setReplayPly(normalizedNext);
+    setRedrawSignal((n) => n + 1);
+  }, []);
+
+  const handleToggleReplayPlay = useCallback(() => {
+    const currState = stateRef.current;
+    if (!currState.gameOver || currState.moveLog.length === 0) return;
+    setReplayPlaying((playing) => {
+      if (!playing && replayPlyRef.current === null) {
+        // Nếu đang ở cuối ván, tua về đầu ván rồi tự động phát
+        animRef.current = null;
+        replayPlyRef.current = 0;
+        setReplayPly(0);
+        setRedrawSignal((n) => n + 1);
+      }
+      return !playing;
+    });
+  }, []);
+
+  // Tự động phát lần lượt từng nước khi bật Auto-play Replay
+  useEffect(() => {
+    if (!replayPlaying || !state.gameOver) return;
+    const total = state.moveLog.length;
+    if (total === 0) {
+      setReplayPlaying(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      const cur = replayPlyRef.current === null ? total : replayPlyRef.current;
+      if (cur >= total) {
+        setReplayPlaying(false);
+        return;
+      }
+      const next = cur + 1 >= total ? null : cur + 1;
+      goToReplayPly(next, true);
+      if (next === null) setReplayPlaying(false);
+    }, 650);
+    return () => window.clearInterval(id);
+  }, [replayPlaying, state.gameOver, state.moveLog.length, goToReplayPly]);
+
+  // Phím tắt nhanh: F xoay bàn, Z đi lại, M tắt/bật âm thanh, ←/→/Space xem lại (chỉ sau khi hết trận)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -1121,24 +1279,26 @@ export default function App() {
         const total = state.moveLog.length;
         if (!state.gameOver || total === 0) return;
         e.preventDefault();
-        setReplayPly((prev) => {
-          const cur = prev === null ? total : prev;
-          return Math.max(0, cur - 1);
-        });
+        const cur = replayPlyRef.current === null ? total : replayPlyRef.current;
+        goToReplayPly(Math.max(0, cur - 1));
         return;
       }
       if (e.key === 'ArrowRight') {
         const total = state.moveLog.length;
         if (!state.gameOver || total === 0) return;
         e.preventDefault();
-        setReplayPly((prev) => {
-          if (prev === null) return null;
-          return prev + 1 >= total ? null : prev + 1;
-        });
+        if (replayPlyRef.current === null) return;
+        goToReplayPly(replayPlyRef.current + 1 >= total ? null : replayPlyRef.current + 1);
+        return;
+      }
+      if (e.key === ' ' && state.gameOver && state.moveLog.length > 0) {
+        e.preventDefault();
+        handleToggleReplayPlay();
         return;
       }
       if (e.key === 'Escape') {
-        setReplayPly(null);
+        setReplayPlaying(false);
+        goToReplayPly(null);
         return;
       }
       const key = e.key.toLowerCase();
@@ -1152,7 +1312,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo, toggleSound, state.gameOver, state.moveLog.length]);
+  }, [handleUndo, toggleSound, goToReplayPly, handleToggleReplayPlay, state.gameOver, state.moveLog.length]);
 
   const materialBalance = useMemo(() => {
     const scoreOf = (col: Color) =>
@@ -1522,9 +1682,9 @@ export default function App() {
           puzzleStatus={puzzleStatus}
           puzzleShowHint={puzzleShowHint}
           replayPly={replayPly}
-          onReplayPlyChange={(ply) => {
-            if (state.gameOver) setReplayPly(ply);
-          }}
+          replayPlaying={replayPlaying}
+          onReplayPlyChange={(ply) => goToReplayPly(ply)}
+          onToggleReplayPlay={handleToggleReplayPlay}
           onVariantChange={(v) => {
             setVariant(v);
             startNewGame(v, mode, playerSide, timeControl);

@@ -27,7 +27,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
         </div>
         <ul className="space-y-2.5 text-sm text-stone-300 leading-relaxed list-disc pl-5">
           <li>
-            <strong className="text-amber-100">Đánh tới khi ăn Vua:</strong> Khi bị chiếu bí, ván đấu không tự dừng ngay — bạn có thể lao quân vào <strong>ăn trực tiếp Vua đối phương</strong> để kích hoạt hiệu ứng kết liễu.
+            <strong className="text-amber-100">Bảo vệ Vua chuẩn luật:</strong> Không thể di chuyển quân làm lộ Vua bị chiếu (quân bị ghim) và Vua không thể tự bước vào ô đang bị đối thủ khống chế. Hết nước đi khi đang bị chiếu là <strong>Chiếu bí</strong>; hết nước đi khi không bị chiếu là <strong>Hòa bí nước (Stalemate)</strong>.
           </li>
           <li>
             <strong className="text-amber-100">3 Thể thức:</strong> <strong>Cờ Vua Úp</strong> (15 quân ẩn mỗi bên), <strong>Cờ Úp Mù Màu</strong> (trộn chung 30 quân Trắng + Đen úp đồng màu, mở ra có thể gặp gián điệp), và <strong>Cờ Vua Thường</strong>.
