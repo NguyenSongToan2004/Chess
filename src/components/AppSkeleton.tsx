@@ -53,10 +53,12 @@ export const FullPageSkeleton: React.FC<{ label?: string }> = ({ label }) => {
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-5 py-3 lg:py-4">
       {/* Header skeleton */}
-      <div className="flex items-center justify-between gap-2.5 mb-3.5 pb-3 border-b border-stone-800/80 animate-pulse">
+      <header className="flex items-center justify-between gap-2.5 mb-3.5 pb-3 border-b border-stone-800/80 animate-pulse">
         <div className="flex items-center gap-2.5">
           <div className="w-10 h-10 rounded-xl bg-stone-800/90 border border-stone-700/60" />
-          <div className="w-24 h-5 rounded-md bg-stone-800/90" />
+          <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-amber-50">
+            BlackPro Chess
+          </h1>
           <div className="w-16 h-5 rounded-full bg-stone-800/70" />
         </div>
         <div className="flex items-center gap-1.5">
@@ -66,7 +68,7 @@ export const FullPageSkeleton: React.FC<{ label?: string }> = ({ label }) => {
           <div className="w-8 h-8 rounded-lg bg-stone-800/80" />
           <div className="w-16 h-8 rounded-lg bg-amber-500/30" />
         </div>
-      </div>
+      </header>
 
       {/* Main grid skeleton */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
