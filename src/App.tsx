@@ -1401,12 +1401,16 @@ export default function App() {
         <div className="flex items-center gap-3">
           <img
             src="/favicon.png"
-            alt="Vua cờ"
+            alt="Logo BlackPro Chess — Cờ Vua & Chiêu Thức"
+            width={64}
+            height={64}
+            decoding="async"
             className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-[0_2px_10px_rgba(245,158,11,0.4)] shrink-0"
           />
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-amber-50">
-              Vua cờ
+              BlackPro Chess
+              <span className="sr-only"> — Chơi Cờ Vua, Cờ Úp &amp; Chiêu Thức Online</span>
             </h1>
             <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/25">
               {variant === 'blind_mystery' ? 'Úp Mù Màu' : isMystery ? 'Cờ Úp' : 'Cờ Thường'}
@@ -1427,6 +1431,7 @@ export default function App() {
           <button
             type="button"
             title={vfxEnabled ? 'Tắt hiệu ứng chiêu thức' : 'Bật hiệu ứng chiêu thức'}
+            aria-label={vfxEnabled ? 'Tắt hiệu ứng chiêu thức' : 'Bật hiệu ứng chiêu thức'}
             onClick={toggleVfx}
             className={`w-8 h-8 rounded-lg flex items-center justify-center border transition ${
               vfxEnabled
@@ -1441,6 +1446,7 @@ export default function App() {
           <button
             type="button"
             title={soundOn ? 'Tắt âm thanh (Phím M)' : 'Bật âm thanh (Phím M)'}
+            aria-label={soundOn ? 'Tắt âm thanh' : 'Bật âm thanh'}
             onClick={toggleSound}
             className={`w-8 h-8 rounded-lg flex items-center justify-center border transition ${
               soundOn
@@ -1467,6 +1473,7 @@ export default function App() {
               type="button"
               disabled={!canInteract}
               title="Gợi ý nước đi tốt nhất"
+              aria-label="Gợi ý nước đi tốt nhất"
               onClick={handleRequestHint}
               className="w-8 h-8 rounded-lg flex items-center justify-center bg-stone-900 hover:bg-emerald-500/20 text-emerald-300 border border-stone-700/80 hover:border-emerald-500/40 transition disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -1480,6 +1487,7 @@ export default function App() {
           <button
             type="button"
             title="Xoay bàn cờ"
+            aria-label="Xoay bàn cờ"
             onClick={() => setFlippedView((v) => !v)}
             className="w-8 h-8 rounded-lg text-sm flex items-center justify-center bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-700/80 transition"
           >
@@ -1488,6 +1496,7 @@ export default function App() {
           <button
             type="button"
             title="Luật chơi"
+            aria-label="Mở hướng dẫn luật chơi"
             onClick={() => setRulesOpen(true)}
             className="w-8 h-8 rounded-lg text-sm font-bold flex items-center justify-center bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-700/80 transition"
           >
@@ -1744,6 +1753,50 @@ export default function App() {
           onCopyFEN={() => handleCopyText(boardToFEN(state), 'chuỗi FEN')}
         />
       </main>
+
+      <footer className="mt-8 pt-5 border-t border-stone-800/70 text-stone-400">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed">
+          <section>
+            <h2 className="text-stone-200 font-semibold mb-1.5">
+              BlackPro Chess — Cờ Vua &amp; Cờ Úp Online
+            </h2>
+            <p>
+              Trải nghiệm 3 thể thức hấp dẫn ngay trên trình duyệt: <strong className="text-stone-300">Cờ Vua Thường</strong>,{' '}
+              <strong className="text-stone-300">Cờ Vua Úp</strong> và <strong className="text-stone-300">Cờ Úp Mù Màu</strong>{' '}
+              với các quân cờ ẩn đầy bất ngờ cùng luật đánh tới khi ăn trực tiếp Vua.
+            </p>
+          </section>
+          <section>
+            <h2 className="text-stone-200 font-semibold mb-1.5">
+              Chế độ chơi đa dạng, hoàn toàn miễn phí
+            </h2>
+            <p>
+              Luyện tập cùng <strong className="text-stone-300">AI nhiều cấp độ</strong>, đấu <strong className="text-stone-300">2 người chung máy</strong>,
+              tạo phòng <strong className="text-stone-300">chơi Online P2P</strong> qua mã 4 số không cần tạo tài khoản,
+              hoặc thử sức với bộ <strong className="text-stone-300">Giải Thế Cờ (Chess Puzzle)</strong>.
+            </p>
+          </section>
+          <section>
+            <h2 className="text-stone-200 font-semibold mb-1.5">
+              Chiêu thức nguyên tố &amp; Phân tích ván đấu
+            </h2>
+            <p>
+              Mỗi quân cờ sở hữu hiệu ứng chiêu thức và âm thanh riêng (Mã giẫm nứt đất, Hậu giáng thiên lôi, Xe hỏa xung kích, Tượng quang tiễn),
+              hỗ trợ đồng hồ tính giờ, xem lại từng nước đi và sao chép biên bản PGN/FEN.
+            </p>
+          </section>
+        </div>
+        <div className="mt-4 pt-3 border-t border-stone-900 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
+          <span>© {new Date().getFullYear()} BlackPro Chess — Game Cờ Vua &amp; Chiêu Thức trên trình duyệt</span>
+          <button
+            type="button"
+            onClick={() => setRulesOpen(true)}
+            className="text-amber-400/80 hover:text-amber-300 transition underline underline-offset-2"
+          >
+            Xem luật chơi &amp; hướng dẫn
+          </button>
+        </div>
+      </footer>
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
       <ProfileModal

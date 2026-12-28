@@ -1,0 +1,22 @@
+{
+  "name": "BlackPro Chess — Cờ Vua, Cờ Úp & Chiêu Thức Online",
+  "short_name": "BlackPro Chess",
+  "description": "Chơi Cờ Vua Thường, Cờ Vua Úp và Cờ Úp Mù Màu online miễn phí với AI, 2 người chung máy, Online P2P và giải thế cờ kèm chiêu thức nguyên tố.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0a09",
+  "theme_color": "#0c0a09",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
